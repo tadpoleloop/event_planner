@@ -1,0 +1,53 @@
+{
+  "seed": 0,
+  "elite_size": 12,
+  "diversity_prefix": 8,
+  "batch_evaluations": 128,
+  "restart_probability": 0.25,
+  "prefix_every": 3,
+  "prefix_fraction": null,
+  "acceptance": "anneal",
+  "mutation": "mixed",
+  "temperature_start": 1320.0,
+  "temperature_end": 120.0,
+  "construction": "economic",
+  "profiles": [
+    [
+      1.2,
+      0.8,
+      0.8,
+      1.0,
+      0.5
+    ],
+    [
+      0.6,
+      1.4,
+      0.6,
+      1.0,
+      0.5
+    ],
+    [
+      1.8,
+      0.4,
+      0.5,
+      1.5,
+      0.7
+    ],
+    [
+      0.6,
+      0.8,
+      1.5,
+      2.0,
+      0.4
+    ]
+  ],
+  "tree": {
+    "expansionBatches": 30,
+    "visitBonus": 0.01,
+    "nodeLimit": 100000,
+    "grafts": 2,
+    "graftFingerprint": false,
+    "graftRecipientCounts": true,
+    "dominancePruning": true
+  }
+}

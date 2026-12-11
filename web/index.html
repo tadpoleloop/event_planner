@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Event Planner</title>
+  <!-- INLINE_STYLE -->
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap top-inner">
+      <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"></span><span>Event<span class="brand-soft"> Planner</span></span></a>
+      <label class="event-picker"><span>Event</span><select id="event" aria-label="Event"></select></label>
+      <div class="file-actions">
+        <label class="player-name"><span>Player name</span><input id="player-name" type="text" maxlength="60" autocomplete="nickname" placeholder="Optional"></label>
+        <button id="import" type="button" class="quiet">Open file</button>
+        <button id="export" type="button" class="quiet">Save</button>
+        <input id="save-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="event-title">
+      <div class="event-scenery" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <div class="event-label"><span class="event-sigil" aria-hidden="true"></span><span>72-hour event</span></div>
+        <h1 id="event-title">Other Tower</h1>
+        <p id="hero-goal"></p>
+      </div>
+      <div class="hero-tools">
+        <div class="record-bar">
+          <div><p>Best known finish <strong id="record-time"></strong> <small id="record-boost"></small></p><p id="record-credit" hidden></p><p id="record-notice" role="status"></p></div>
+          <div class="file-actions"><button id="record-view" type="button" class="quiet" disabled>View record</button><button id="record-download" type="button" class="secondary" hidden>Download record</button></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <aside class="card state-card" aria-labelledby="state-title">
+        <div class="card-head">
+          <div><h2 id="state-title">Player state</h2><p>Start fresh or enter your progress.</p></div>
+          <button id="fresh" type="button" class="quiet">Fresh start</button>
+        </div>
+        <form id="state-form">
+          <fieldset class="state-section">
+            <legend>Elapsed event time</legend>
+            <div class="time-fields">
+              <label><input name="hours" type="number" min="0" max="71" step="1" required><span>hours</span></label>
+              <label><input name="minutes" type="number" min="0" max="59" step="1" required><span>min</span></label>
+              <label><input name="seconds" type="number" min="0" max="59.99999999999999" step="any" required><span>sec</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="state-section">
+            <legend>Inventory</legend>
+            <div id="inventory" class="inventory"></div>
+          </fieldset>
+          <fieldset class="state-section">
+            <legend>Event boosts</legend>
+            <div class="event-boosts">
+              <label class="boost-control"><span><strong>Ad boost</strong><small id="ad-help">25% shorter production cycles</small></span><input name="adBoost" type="checkbox" checked></label>
+              <label class="boost-control"><span><strong>Gem boosts</strong><small>Extra resources per production cycle</small></span><select name="gemLevel"><option value="0">Off</option><option value="1">+1</option><option value="2">+2</option><option value="3">+3</option><option value="4">+4</option><option value="5">+5</option></select></label>
+            </div>
+          </fieldset>
+          <fieldset class="state-section levels-section">
+            <legend>Upgrades</legend>
+            <p class="field-help">Enter owned levels or try any purchase. Wait times use the current player state.</p>
+            <div class="wait-action" role="group" aria-labelledby="wait-title">
+              <span id="wait-title">Wait without buying</span>
+              <div class="wait-controls">
+                <input id="wait-duration" type="text" inputmode="decimal" aria-label="Wait duration" value="1" autocomplete="off">
+                <select id="wait-unit" aria-label="Wait unit"><option value="1">Seconds</option><option value="60" selected>Minutes</option><option value="3600">Hours</option></select>
+                <button id="wait" type="button" class="secondary" disabled>Wait</button>
+              </div>
+              <p id="wait-notice" class="field-help" role="status"></p>
+            </div>
+            <div id="levels" class="levels"></div>
+            <section id="production-modes" class="level-group" hidden>
+              <h3>Champion production modes</h3>
+              <div id="mode-options" class="mode-options"></div>
+            </section>
+          </fieldset>
+          <button id="apply" type="submit" class="primary state-submit">Start search</button>
+          <div class="draft-actions"><p id="state-notice" class="field-help" aria-live="polite"></p><button id="discard" type="button" class="quiet" hidden>Discard edits</button></div>
+        </form>
+      </aside>
+
+      <div class="work-area">
+        <section class="card search-card" aria-labelledby="search-title">
+          <div class="card-head search-head">
+            <div><div class="status" id="status" data-status="idle"><i aria-hidden="true"></i><span id="status-text">Ready</span></div><h2 id="search-title">Search progress</h2></div>
+            <div class="search-actions"><button id="tree-open" type="button" class="primary" aria-controls="tree-panel" aria-expanded="false" hidden>Explore search tree</button><button id="quick-start" type="submit" form="state-form" class="primary" hidden>Start search</button><button id="pause" type="button" class="secondary" hidden>Pause</button><button id="resume" type="button" class="primary" hidden>Continue</button><button id="restart-search" type="button" class="quiet" hidden>Restart from search start</button><button id="pause-proof" type="button" class="quiet" hidden>Pause finish check</button></div>
+          </div>
+          <details id="search-options" class="search-options">
+            <summary>Advanced options</summary>
+            <div class="tree-setup">
+              <label>Direct batches before expansion <input id="tree-batches" type="number" min="2" max="2147483647" step="1"></label>
+              <label>Exploration coefficient <input id="tree-bonus" type="number" min="0" step="any"></label>
+              <label>Maximum tree nodes <input id="tree-node-limit" type="number" min="1" max="2147483647" step="1"></label>
+            </div>
+            <div class="tree-setup">
+              <label><input id="tree-show-buy-time" type="checkbox"> Show buy times</label>
+              <label><input id="tree-show-wait" type="checkbox"> Show waits</label>
+              <label><input id="tree-show-scores" type="checkbox"> Show selection scores</label>
+              <label><input id="tree-show-visits" type="checkbox"> Show visits count</label>
+              <label><input id="tree-show-grafts" type="checkbox"> Show suffix donors received</label>
+              <label><input id="tree-show-polish-updates" type="checkbox"> Show polish updates</label>
+            </div>
+            <div class="search-actions">
+              <button id="restore-search-defaults" type="button" class="quiet">Restore defaults</button>
+              <button id="check-proof" type="button" class="quiet" hidden>Check fastest finish</button>
+            </div>
+            <small id="tree-settings-status" role="status"></small>
+          </details>
+          <div id="worker-error" class="notice" role="alert" hidden></div>
+          <section id="tree-panel" class="inspect tree-panel" aria-label="Search tree" data-hide-buy-time data-hide-wait data-hide-scores data-hide-visits data-hide-grafts data-hide-polish-updates hidden>
+            <nav id="tree-path" aria-label="Branch path"></nav>
+            <p id="tree-summary" aria-live="polite"></p>
+            <button id="tree-start" class="secondary" type="button" hidden>Start new search from this node</button>
+            <ul id="tree-children" data-hide-buy-time data-hide-wait data-hide-scores></ul>
+          </section>
+          <div class="metrics">
+            <div class="metric finish-metric"><span>Best overall finish</span><strong id="finish">—</strong><small id="finish-note">Waiting for a plan</small></div>
+            <div class="metric"><span>Search time</span><strong id="elapsed">0.0s</strong><small id="searched-from">From fresh start</small></div>
+            <div class="metric" title="Active search time since the best overall finish last improved, including polishing."><span>Since improvement</span><strong id="since-improvement">—</strong><small>Active search time</small></div>
+            <div class="metric"><span>Orders evaluated</span><strong id="evaluations">0</strong><small id="expanded-nodes">Total nodes · 0</small></div>
+          </div>
+          <p id="proof-note" class="proof-note" role="status" hidden></p>
+          <div class="chart-head"><h3>Finish over search time</h3><div id="chart-window" class="chart-window" role="group" aria-label="Search chart time window"><button type="button" data-window="0" aria-pressed="false">All</button><button type="button" data-window="30" aria-pressed="true">Last 30s</button><button type="button" data-window="120" aria-pressed="false">Last 2m</button><button type="button" data-window="600" aria-pressed="false">Last 10m</button></div></div>
+          <div class="chart-legend"><span class="chart-best">Best plan</span><label class="chart-average" title="Show the rolling median and 10th–90th percentile range of recent simulation finishes."><input id="chart-simulations" type="checkbox" checked> Simulations</label><span id="chart-hint">Earlier finish is better</span></div>
+          <div class="chart-frame"><canvas id="chart" role="img" aria-label="Best plan and recent median simulation finish versus search time"></canvas><p id="chart-empty">Search results will appear here.</p></div>
+        </section>
+
+        <details id="presentation-statistics" class="card presentation-statistics">
+          <summary>Plan improvement statistics <span id="presentation-stats-count">0 improvements</span></summary>
+          <div class="presentation-stats-content">
+            <p id="presentation-stats-plans">0 polishing jobs finished</p>
+            <div class="presentation-stats-scroll">
+              <table><caption class="sr-only">Presentation improvements during this search</caption><thead><tr><th scope="col">Method</th><th scope="col">Tried</th><th scope="col">Improved</th><th scope="col">Hit rate</th><th scope="col">Largest gain</th></tr></thead><tbody id="presentation-stats-rows"></tbody></table>
+            </div>
+          </div>
+        </details>
+
+        <section class="card plan-card" aria-labelledby="plan-title">
+          <div class="card-head"><div><h2 id="plan-title">Suggested purchases</h2><p id="plan-subtitle">Inspect purchase times, costs and production.</p><p id="plan-credit" hidden></p><p id="plan-finish" class="plan-finish">Finish -</p></div><div class="plan-actions"><button id="open-follow-plan" type="button" class="secondary" hidden>Open plan</button><button id="follow" type="button" class="quiet" hidden>Follow best</button><label id="plan-picker" class="plan-picker" hidden><span class="sr-only">Solution to inspect</span><select id="plan" aria-label="Solution to inspect"></select></label></div></div>
+          <div class="empty-state" id="timeline-empty"><span aria-hidden="true" class="empty-mark"></span><strong id="timeline-empty-title">No plan selected</strong><p id="timeline-empty-detail">Start a search to see a legal purchase order.</p></div>
+          <div class="timeline-layout" id="timeline-layout" hidden>
+            <div class="timeline-side"><ol id="timeline" aria-label="Scheduled steps"></ol><div id="coast" class="coast"></div></div>
+            <aside id="inspect" class="inspect" aria-label="Selected step details"></aside>
+          </div>
+          <section id="history" class="play-history" aria-labelledby="history-title" hidden>
+            <div class="history-head"><h3 id="history-title">Purchase timeline</h3><p id="history-status">Select a played step to restore its player state.</p><button id="search-played-step" type="button" class="quiet" disabled>Search from selected played step</button></div>
+            <ol id="played-steps" aria-label="Played steps"></ol>
+          </section>
+        </section>
+      </div>
+    </div>
+    <footer>Event times are simulated from the player state you enter.</footer>
+  </main>
+  <div id="tree-complete-dialog" class="record-triumph solved-notice" role="status" hidden>
+    <strong>Solved</strong>
+    <button id="close-tree-complete" type="button" class="quiet">Dismiss</button>
+  </div>
+  <dialog id="follow-plan-dialog" class="record-dialog follow-plan-dialog" aria-labelledby="follow-plan-title">
+    <div class="card-head">
+      <h2 id="follow-plan-title">Follow this plan</h2>
+      <div class="plan-actions"><button id="print-follow-plan" type="button" class="secondary">Print / Save as PDF</button><button id="close-follow-plan" type="button" class="quiet" autofocus>Close</button></div>
+    </div>
+    <div id="follow-plan-content" class="plan-sheet-scroll"></div>
+  </dialog>
+  <div id="printed-plan" class="print-only"></div>
+  <dialog id="record-dialog" class="record-dialog" aria-labelledby="record-title">
+    <div class="card-head"><div><h2 id="record-title">Best known plan</h2><p id="record-overview" role="status"></p></div><button id="record-close" type="button" class="quiet" autofocus>Close</button></div>
+    <div class="timeline-layout">
+      <div class="timeline-side"><ol id="record-steps" aria-label="Record purchases"></ol></div>
+      <aside id="record-detail" class="inspect" aria-label="Selected record purchase"></aside>
+    </div>
+  </dialog>
+  <div id="record-celebration" class="record-celebration"></div>
+  <!-- INLINE_DATA -->
+  <!-- INLINE_APP -->
+</body>
+</html>
