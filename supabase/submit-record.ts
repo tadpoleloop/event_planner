@@ -100,9 +100,11 @@ Deno.serve(async (request) => {
     if (!reply.ok) return response(503, { error: "Records are temporarily unavailable" });
     return response(200, { records: await reply.json() });
   }
-  let records, usage;
+  let records, usage, ownerToken, playerName;
   try {
-    ({ records = [], usage } = await readBody(request));
+    ({ records = [], usage, ownerToken, playerName } = await readBody(request));
+    if (ownerToken !== undefined && (typeof ownerToken !== "string" || !/^[0-9a-f-]{72}$/i.test(ownerToken))) throw new Error();
+    if (!validName(playerName)) throw new Error();
     if (usage !== undefined) usage = normalizeUsage(usage);
     if (!Array.isArray(records) || records.length > 6 || (!records.length && usage === undefined) ||
         (usage !== undefined && !validUsage(usage))) throw new Error();
@@ -113,6 +115,13 @@ Deno.serve(async (request) => {
   if (!slot.ok) return response(503, { error: "Please retry the batch" });
   if (!(await slot.json())) {
     return Response.json({ error: "Server is busy" }, { status: 429, headers: { ...cors, "Retry-After": "60" } });
+  }
+  let ownerHash = null;
+  if (ownerToken) {
+    ownerHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ownerToken))))
+      .map(byte => byte.toString(16).padStart(2, "0")).join("");
+    const saved = await callRpc("rename_planner_player", { owner_hash: ownerHash, new_name: playerName?.trim() || null });
+    if (!saved.ok) return response(503, { error: "Please retry saving your name" });
   }
   if (usage !== undefined) {
     const reply = await callRpc("save_planner_usage", { snapshot: usage });
@@ -135,7 +144,7 @@ Deno.serve(async (request) => {
           (adBoost && !rules.champions.some((champion) => "has_swap" in champion && champion.has_swap) &&
             finish > 72 * 3600)) throw new Error();
       candidate = { event_name: event, gems: gemLevel, ad_boost: adBoost, rules_hash: rulesHash,
-        submission_id: submissionId, visitor_id: visitorId, discovered_at: discoveredAt,
+        owner_hash: ownerHash, submission_id: submissionId, visitor_id: visitorId, discovered_at: discoveredAt,
         finish_seconds: finish, player_name: playerName?.trim() || null, schedule: { moves, notBefore, switchTiming } };
     } catch {
       results.push({ status: "invalid" });

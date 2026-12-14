@@ -14,6 +14,11 @@ function connectPlanner() {
     visitorId = localStorage.getItem("idle-events-visitor-v1") || crypto.randomUUID();
     localStorage.setItem("idle-events-visitor-v1", visitorId);
   } catch { visitorId = crypto.randomUUID(); }
+  let ownerToken;
+  try {
+    ownerToken = localStorage.getItem("idle-events-owner-v1") || crypto.randomUUID() + crypto.randomUUID();
+    localStorage.setItem("idle-events-owner-v1", ownerToken);
+  } catch { ownerToken = crypto.randomUUID() + crypto.randomUUID(); }
   const sessionId = crypto.randomUUID();
   const eventsUsed = {}, featureCounts = {};
   let revision = 0, trackedRun, trackedEvent, trackedDuration, trackedElapsed = 0, plannerSeconds = 0;
@@ -34,6 +39,14 @@ function connectPlanner() {
       const { records } = await reply.json();
       if (!Array.isArray(records) || records.length > 72) return;
       for (const record of records) {
+        const saved = bestRecord(record.event, record.gemLevel, record.adBoost);
+        if (saved && Math.abs(saved.finish - record.finish) < 1e-4 &&
+            ["moves", "notBefore", "switchTiming"].every(field =>
+              JSON.stringify(saved[field]) === JSON.stringify(record[field]))) {
+          saved.playerName = record.playerName;
+          if (localRecords.get(recordKey(record.event, record.gemLevel, record.adBoost)) === saved) persistRecord(saved);
+          showRecordCard();
+        }
         if (!Number.isFinite(record?.finish) ||
             record.finish >= (bestRecord(record.event, record.gemLevel, record.adBoost)?.finish ?? Infinity) - 1e-4) continue;
         try { replayRecord(record, "server"); } catch { /* Keep the saved plan for this category. */ }
@@ -63,19 +76,35 @@ function connectPlanner() {
   }
 
   function queueRecord(record) {
-    // Each discovery has its own durable entry; never compact record history.
+    let first = Date.now();
+    const superseded = [];
+    // Retain the best pending discovery per category before uploading.
+    for (const item of pending()) {
+      const previous = item.record;
+      if (previous.event !== record.event || previous.gemLevel !== record.gemLevel ||
+          previous.adBoost !== record.adBoost || previous.rulesHash !== record.rulesHash) continue;
+      if (previous.finish <= record.finish) return;
+      first = Math.min(first, item.first);
+      superseded.push(item.id);
+    }
     const submissionId = record.submissionId || crypto.randomUUID();
     const id = prefix + submissionId;
     const now = Date.now();
     const existing = pending().find((item) => item.id === id);
     if (existing) return;
     const entry = { record: { ...record, submissionId, visitorId: record.visitorId || visitorId,
-      discoveredAt: record.discoveredAt || new Date(now).toISOString() }, first: now, latest: now };
+      discoveredAt: record.discoveredAt || new Date(now).toISOString() }, first, latest: now };
     const raw = JSON.stringify(entry);
+    let durable = false;
     try {
       localStorage.setItem(id, raw);
+      durable = true;
       memoryQueue.delete(id);
     } catch { memoryQueue.set(id, { id, raw, ...entry }); }
+    for (const oldId of superseded) {
+      memoryQueue.delete(oldId);
+      try { if (durable) localStorage.removeItem(oldId); } catch { /* Server also coalesces bursts. */ }
+    }
     scheduleNext();
   }
 
@@ -91,7 +120,7 @@ function connectPlanner() {
     const batch = [];
     for (const item of pending()) {
       if (!force && now < Math.min(item.first + 60000, item.latest + 15000)) continue;
-      const test = JSON.stringify({ records: [...batch.map(({ record }) => record), item.record] });
+      const test = JSON.stringify({ ownerToken, playerName: playerName(), records: [...batch.map(({ record }) => record), item.record] });
       if (new TextEncoder().encode(test).length <= 48 * 1024) batch.push(item);
       if (batch.length === 6) break;
     }
@@ -99,7 +128,7 @@ function connectPlanner() {
     sending = true;
     try {
       const reply = await fetch(endpoint, { method: "POST", headers, keepalive: true,
-        body: JSON.stringify({ records: batch.map(({ record }) => record) }) });
+        body: JSON.stringify({ ownerToken, playerName: playerName(), records: batch.map(({ record }) => record) }) });
       if (!reply.ok) throw new Error("Record upload failed");
       const { results } = await reply.json();
       if (!Array.isArray(results) || results.length !== batch.length) throw new Error("Missing upload receipt");
@@ -175,11 +204,15 @@ function connectPlanner() {
     lastUsage = Date.now();
     usageSending = true;
     try {
-      const reply = await fetch(endpoint, { method: "POST", headers, keepalive: true, body: JSON.stringify({ usage }) });
+      const reply = await fetch(endpoint, { method: "POST", headers, keepalive: true, body: JSON.stringify({ usage, ownerToken, playerName: playerName() }) });
       if (reply.ok && sentRevision === usageRevision) usageDirty = false;
     } catch { /* A later snapshot includes the same cumulative counts. */ }
     finally { usageSending = false; }
   }
+
+  document.addEventListener("change", (event) => {
+    if (event.target?.id === "player-name") { changed(); void flushUsage(true); }
+  });
 
   document.addEventListener("click", (event) => {
     const feature = features[event.target.closest?.("button")?.id];

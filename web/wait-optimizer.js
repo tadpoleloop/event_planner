@@ -1,104 +1,30 @@
 "use strict";
 
-// Two-phase simplex for Ax <= b, x >= 0, minimizing the interval lengths.
+// Pack once per solve; pivots and deadline checks stay inside C++.
 function minimumIntervals(rows, bounds, columns, until, intervals = columns) {
-  const count = rows.length, objective = count, auxiliary = count + 1;
-  const earlier = count + 2;
-  const artificial = columns, rhs = columns + 1, epsilon = 1e-10;
-  const tableau = rows.map((row, i) => Float64Array.from([...row, -1, bounds[i]]));
-  tableau.push(new Float64Array(columns + 2), new Float64Array(columns + 2), new Float64Array(columns + 2));
-  tableau[objective].fill(1, 0, intervals);
-  // Sum of purchase times; final coasting and production-mode columns cost zero.
-  for (let i = 0; i < intervals - 1; ++i) tableau[earlier][i] = intervals - 1 - i;
-  tableau[auxiliary][artificial] = 1;
-  const basis = Array.from({ length: count }, (_, i) => columns + i);
-  const outside = Array.from({ length: columns + 1 }, (_, i) => i === artificial ? -1 : i);
-
-  function pivot(row, column) {
-    const source = tableau[row], inverse = 1 / source[column];
-    for (let i = 0; i < tableau.length; ++i) {
-      if (i === row) continue;
-      const target = tableau[i], factor = target[column] * inverse;
-      if (factor) for (let j = 0; j <= rhs; ++j) {
-        if (j !== column) target[j] -= source[j] * factor;
-      }
-      target[column] = -factor;
-    }
-    for (let j = 0; j <= rhs; ++j) {
-      if (j !== column) source[j] *= inverse;
-    }
-    source[column] = inverse;
-    [basis[row], outside[column]] = [outside[column], basis[row]];
-  }
-
-  let pivots = 0;
-  function optimize(target) {
-    const coefficients = tableau[target];
-    while (pivots < 4000 && performance.now() < until - (target === earlier ? 10 : 0)) {
-      let enter = -1;
-      for (let j = 0; j <= artificial; ++j) {
-        if (target !== auxiliary && outside[j] === -1) continue;
-        // Move only along the primary optimum's face during the tie-break.
-        if (target === earlier && Math.abs(tableau[objective][j]) > epsilon) continue;
-        if (coefficients[j] >= -epsilon) continue;
-        if (enter < 0 || coefficients[j] < coefficients[enter] - epsilon ||
-            (Math.abs(coefficients[j] - coefficients[enter]) <= epsilon && outside[j] < outside[enter])) {
-          enter = j;
-        }
-      }
-      if (enter < 0) return true;
-
-      let exit = -1, ratio = Infinity;
-      for (let i = 0; i < count; ++i) {
-        const row = tableau[i];
-        if (row[enter] <= epsilon) continue;
-        const candidate = row[rhs] / row[enter];
-        if (candidate < ratio - epsilon ||
-            (Math.abs(candidate - ratio) <= epsilon && (exit < 0 || basis[i] < basis[exit]))) {
-          exit = i;
-          ratio = candidate;
-        }
-      }
-      if (exit < 0) return false;
-      pivot(exit, enter);
-      ++pivots;
-    }
-    return false;
-  }
-
-  let least = 0;
-  for (let i = 1; i < count; ++i) if (tableau[i][rhs] < tableau[least][rhs]) least = i;
-  if (tableau[least][rhs] < -epsilon) {
-    pivot(least, artificial);
-    if (!optimize(auxiliary) || Math.abs(tableau[auxiliary][rhs]) > epsilon) return null;
-    const remaining = basis.indexOf(-1);
-    if (remaining >= 0) {
-      const row = tableau[remaining];
-      let largest = 0;
-      for (let j = 1; j <= artificial; ++j) if (Math.abs(row[j]) > Math.abs(row[largest])) largest = j;
-      if (Math.abs(row[largest]) > epsilon) pivot(remaining, largest);
-    }
-  }
-  if (!optimize(objective)) return null;
-  function point() {
-    const result = new Float64Array(columns);
-    basis.forEach((index, i) => {
-      if (index >= 0 && index < columns) result[index] = tableau[i][rhs];
-    });
+  const count = rows.length;
+  if (!count || columns <= 0 || intervals <= 0 || intervals > columns ||
+      bounds.length !== count || rows.some(row => row.length !== columns) ||
+      performance.now() >= until) return null;
+  const cells = count * columns, length = cells + count + 2 * columns;
+  const ptr = engine._malloc(length * 8);
+  if (!ptr) return null;
+  try {
+    let heap = new Float64Array(engine.HEAPU8.buffer, ptr, length);
+    rows.forEach((row, i) => heap.set(row, i * columns));
+    heap.set(bounds, cells);
+    const values = ptr + (cells + count) * 8, fallback = values + columns * 8;
+    const status = engine._ie_minimum_intervals(ptr, ptr + cells * 8, count,
+      columns, intervals, until - performance.now(), values, fallback);
+    if (!status) return null;
+    // C++ allocation can grow memory and invalidate earlier views.
+    heap = new Float64Array(engine.HEAPU8.buffer);
+    const result = { values: heap.slice(values / 8, values / 8 + columns) };
+    if (status === 2) result.fallback = heap.slice(fallback / 8, fallback / 8 + columns);
     return result;
+  } finally {
+    engine._free(ptr);
   }
-  const valid = candidate => candidate.every(value => Number.isFinite(value) && value >= -epsilon);
-  const primary = point();
-  if (!valid(primary)) return null;
-  if (!optimize(earlier)) return { values: primary };
-  const refined = point();
-  const total = candidate => candidate.subarray(0, intervals).reduce((sum, value) => sum + Math.max(0, value), 0);
-  const purchaseTimes = candidate => candidate.subarray(0, intervals - 1)
-    .reduce((sum, value, i) => sum + (intervals - 1 - i) * value, 0);
-  if (!valid(refined) || total(refined) > total(primary) + 1e-9 ||
-      purchaseTimes(refined) > purchaseTimes(primary) + 1e-9 ||
-      rows.some((row, i) => row.reduce((sum, value, j) => sum + value * refined[j], 0) > bounds[i] + 1e-8)) return { values: primary };
-  return { values: refined, fallback: primary };
 }
 
 function fixTimingVariable(rows, bounds, columns, index, value) {

@@ -165,8 +165,10 @@
   <dialog id="follow-plan-dialog" class="record-dialog follow-plan-dialog" aria-labelledby="follow-plan-title">
     <div class="card-head">
       <h2 id="follow-plan-title">Follow this plan</h2>
-      <div class="plan-actions"><button id="print-follow-plan" type="button" class="secondary">Print / Save as PDF</button><button id="close-follow-plan" type="button" class="quiet" autofocus>Close</button></div>
+      <div class="plan-actions"><button id="copy-follow-plan" type="button" class="secondary">Copy plan</button><button id="print-follow-plan" type="button" class="secondary">Print / Save as PDF</button><button id="close-follow-plan" type="button" class="quiet" autofocus>Close</button></div>
     </div>
+    <p id="copy-plan-status" role="status"></p>
+    <textarea id="copy-plan-text" class="copy-plan-text" aria-label="Plan to copy" hidden readonly></textarea>
     <div id="follow-plan-content" class="plan-sheet-scroll"></div>
   </dialog>
   <div id="printed-plan" class="print-only"></div>

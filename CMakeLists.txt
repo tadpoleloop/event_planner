@@ -3,7 +3,7 @@ project(idle_events LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(SOURCES cpp/src/model.cpp cpp/src/hybrid.cpp cpp/src/local_search.cpp cpp/src/api.cpp cpp/session/session.cc)
+set(SOURCES cpp/src/model.cpp cpp/src/hybrid.cpp cpp/src/local_search.cpp cpp/src/interval_lp.cpp cpp/src/api.cpp cpp/session/session.cc)
 set(FINGERPRINT "")
 file(GLOB_RECURSE HASH_INPUTS CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "cpp/src/*.cpp" "cpp/include/*.hpp" "cpp/session/*.cc" "cpp/session/*.hh")
 list(SORT HASH_INPUTS)

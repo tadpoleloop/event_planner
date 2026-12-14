@@ -1,4 +1,5 @@
 #include "idle_events/model.hpp"
+#include "idle_events/interval_lp.hpp"
 #include <algorithm>
 #include <cmath>
 #include <exception>
@@ -23,6 +24,18 @@ using idle_events::MAX_ACTIONS;
 using idle_events::Model;
 using idle_events::SearchOptions;
 static thread_local std::string last_error;
+
+API int ie_minimum_intervals(const double* rows, const double* bounds, int count,
+                            int columns, int intervals, double milliseconds,
+                            double* values, double* fallback) {
+    try {
+        return idle_events::minimum_intervals(rows, bounds, count, columns, intervals,
+                                             milliseconds, values, fallback);
+    } catch (const std::exception& error) {
+        last_error = error.what();
+        return 0;
+    }
+}
 
 API const char *ie_source_hash() {
     return IDLE_EVENTS_SOURCE_SHA;

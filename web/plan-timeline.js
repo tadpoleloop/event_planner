@@ -563,7 +563,7 @@ function planSheet(steps, state, finish, retimed, credit) {
         : "Buy in order as soon as each upgrade is affordable. The times are elapsed event time.";
     sheet.append(node("p", instructions));
     const table = node("table"), head = node("thead"), headings = node("tr"), body = node("tbody");
-    for (const label of ["Step", "At", "Action", "Inventory after step"]) {
+    for (const label of ["Step", "At", "Action", "Cost", "Inventory after step"]) {
       const heading = node("th", label);
       heading.scope = "col";
       headings.append(heading);
@@ -579,7 +579,7 @@ function planSheet(steps, state, finish, retimed, credit) {
         const wait = node("tr", undefined, "sheet-wait"), action = node("td");
         action.append(node("strong", `Deliberate wait · ${waitTime(step.duration)}`));
         wait.append(node("td", ++sequence),
-          node("td", clockTime(step.state.time)), action, node("td"));
+          node("td", clockTime(step.state.time)), action, node("td"), node("td"));
         body.append(wait);
         return;
       }
@@ -588,10 +588,11 @@ function planSheet(steps, state, finish, retimed, credit) {
       action.append(actionLine);
       showStepTitle(title, step);
       actionLine.append(title);
+      const costCell = node("td");
       if (!step.kind) {
         const cost = node("div", undefined, "sheet-cost");
-        showCost(cost, step.cost);
-        actionLine.append(cost);
+        showCost(cost, step.cost, "");
+        costCell.append(cost);
       }
       const snapshot = node("td", undefined, "sheet-snapshot");
       const inventory = node("dl", undefined, "sheet-inventory");
@@ -609,7 +610,7 @@ function planSheet(steps, state, finish, retimed, credit) {
         item.append(label, values); inventory.append(item);
       });
       snapshot.append(inventory);
-      row.append(node("td", ++sequence), node("td", clockTime(step.state.time)), action, snapshot);
+      row.append(node("td", ++sequence), node("td", clockTime(step.state.time)), action, costCell, snapshot);
       body.append(row);
     });
     table.append(head, body);
@@ -628,6 +629,8 @@ function openFollowPlan() {
   const timing = shownTiming === displayedPlan ? waitTimings.get(displayedPlan) : null;
   const credit = savedPlanCredit?.key === planKey(plan) ? savedPlanCredit.name : "";
   const sheet = planSheet(lastTimeline, activeState, timing?.finish ?? plan.finish, Boolean(timing), credit);
+  $("copy-plan-status").textContent = "";
+  $("copy-plan-text").hidden = true;
   const content = $("follow-plan-content");
   content.replaceChildren(sheet);
   content.scrollTop = 0;
@@ -974,4 +977,63 @@ function chartRecordFinish() {
   const { adBoost, gemLevel } = activeState;
   if (!sameState(activeState, { ...freshState(), adBoost, gemLevel })) return null;
   return startupRecordFinish(eventId, gemLevel, adBoost);
+}
+
+function planCopyText(sheet) {
+  const lines = [];
+  for (const child of sheet.children) {
+    if (child.tagName !== "TABLE") {
+      lines.push(child.textContent.trim());
+      continue;
+    }
+    const rows = [...child.rows].map(row => [...row.cells].map(cell =>
+      [...cell.querySelectorAll(".sheet-inventory > div")].length
+        ? [...cell.querySelectorAll(".sheet-inventory > div")].map(item =>
+          `${item.querySelector("[aria-label]").getAttribute("aria-label")}: ${item.querySelector("dd").textContent}`).join(" | ")
+        : cell.querySelector(".sheet-cost")
+          ? [...cell.querySelectorAll(".sheet-cost .resource-label")].map(label => label.textContent).join(" | ") || "Free"
+          : cell.textContent.replace(/\s+/g, " ").trim()));
+    const widths = rows[0].map((_, i) => Math.max(...rows.map(row => row[i].length)));
+    lines.push("", ...rows.map(row => row.map((cell, i) => cell.padEnd(widths[i])).join("  ").trimEnd()), "");
+  }
+  return lines.join("\n");
+}
+
+async function copyFollowPlan() {
+  const sheet = $("follow-plan-content").firstChild;
+  if (!sheet) return;
+  const plain = planCopyText(sheet);
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const copy = sheet.cloneNode(true);
+      copy.style.cssText = "color:#222;background:white;font:14px Arial,sans-serif;line-height:1.5";
+      copy.querySelectorAll("table").forEach(table => {
+        table.style.cssText = "border-collapse:collapse;text-align:left;width:100%";
+      });
+      copy.querySelectorAll("th,td").forEach(cell => {
+        cell.style.cssText = "padding:6px 10px;border-bottom:1px solid #ddd;vertical-align:top";
+      });
+      copy.querySelectorAll(".sheet-cost").forEach(cost => {
+        cost.textContent = [...cost.querySelectorAll(".resource-label")].map(label => label.textContent).join(" | ") || "Free";
+      });
+      copy.querySelectorAll(".sheet-inventory > div").forEach(item => {
+        item.textContent = `${item.querySelector("[aria-label]").getAttribute("aria-label")}: ${item.querySelector("dd").textContent}`;
+      });
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+        "text/html": new Blob([copy.outerHTML], { type: "text/html" }),
+      })]);
+    } else {
+      await navigator.clipboard.writeText(plain);
+    }
+    $("copy-plan-status").textContent = "Plan copied.";
+    $("copy-plan-text").hidden = true;
+  } catch {
+    const field = $("copy-plan-text");
+    field.value = plain;
+    field.hidden = false;
+    field.focus();
+    field.select();
+    $("copy-plan-status").textContent = "Press Ctrl+C (or Command+C) to copy the selected plan.";
+  }
 }

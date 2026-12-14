@@ -59,7 +59,7 @@ function resourceLabel(index, amount) {
 
 function showCost(line, cost, caption = "Cost") {
   const labels = cost.slice(0, currentEvent().rules.n_resources).flatMap((value, i) => value ? [resourceLabel(i, value)] : []);
-  const text = labels.length ? caption : caption === "Cost" ? "Free purchase" : `${caption} · Free`;
+  const text = labels.length ? caption : caption === "Cost" ? "Free purchase" : caption ? `${caption} · Free` : "Free";
   line.replaceChildren(node("span", text, "cost-caption"), ...labels);
 }
 
@@ -143,6 +143,12 @@ function setupPlayerName() {
   catch { /* The input still works for this session. */ }
   input.addEventListener("change", () => {
     input.value = playerName();
+    for (const record of localRecords.values()) {
+      if (!record.earnedHere) continue;
+      record.playerName = input.value;
+      persistRecord(record);
+    }
+    showRecordCard();
     try { localStorage.setItem(playerNameStorage, input.value); }
     catch { /* The input still works for this session. */ }
   });
@@ -671,6 +677,7 @@ $("presentation-statistics").addEventListener("toggle", renderPresentationStatis
 $("open-follow-plan").addEventListener("click", openFollowPlan);
 $("close-tree-complete").addEventListener("click", () => { $("tree-complete-dialog").hidden = true; });
 $("close-follow-plan").addEventListener("click", () => $("follow-plan-dialog").close());
+$("copy-follow-plan").addEventListener("click", copyFollowPlan);
 $("print-follow-plan").addEventListener("click", () => window.print());
 $("follow-plan-dialog").addEventListener("close", () => {
   delete document.body.dataset.printPlan;

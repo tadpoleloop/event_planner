@@ -391,3 +391,21 @@ footer { padding: 1.2rem 0 2rem; color: var(--muted); font-size: .875rem; }
 }
 
 #tree-panel[data-hide-polish-updates] .tree-polish-updates { display: none; }
+
+/* A shared name track aligns the first cost in purchase lists. */
+.purchase-title { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.purchase-title .purchase-kind { grid-column: 1; }
+.purchase-title .purchase-cost { grid-column: 2; grid-row: 1 / span 2; }
+.plan-sheet td:nth-child(4) { min-width: 10rem; }
+.plan-sheet thead { background: var(--surface-dark); }
+.plan-sheet th { color: var(--muted); font-size: .75rem; }
+#copy-plan-status:empty { display: none; }
+#copy-plan-status { margin: .6rem 1.15rem; color: var(--muted); }
+.copy-plan-text { display: block; width: calc(100% - 2.3rem); height: 15rem; margin: .6rem 1.15rem; white-space: pre; font: .8rem monospace; }
+.copy-plan-text[hidden] { display: none; }
+@media (max-width: 600px) {
+  .purchase-title { grid-template-columns: minmax(0, 1fr); }
+  .purchase-title .purchase-cost { grid-column: 1; grid-row: auto; }
+}
+
+@media print { #printed-plan thead { background: #eee; } }
