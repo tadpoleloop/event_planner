@@ -4,7 +4,7 @@ The active solver uses C++ MCTS selection with annealed suffix evaluation for ev
 
 Find an upgrade order for any of the six tower events. Start a search, let it
 improve the plan, then open your selected plan to follow it in the browser,
-print it, or save it as a PDF.
+copy it as a formatted table or aligned plain text, print it, or save it as a PDF.
 
 ## Run
 

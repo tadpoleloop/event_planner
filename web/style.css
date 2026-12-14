@@ -409,3 +409,5 @@ footer { padding: 1.2rem 0 2rem; color: var(--muted); font-size: .875rem; }
 }
 
 @media print { #printed-plan thead { background: #eee; } }
+
+.purchase time { inline-size: 13ch; white-space: nowrap; text-align: right; }
